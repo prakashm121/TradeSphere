@@ -78,13 +78,13 @@ app.include_router(websocket.router)
 app.include_router(events.router)
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 def root():
     """Root endpoint."""
     return {"message": "TradeSphere API", "version": "2.0.0"}
 
 
-@app.get("/healthz")
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 def health_check():
     """Health check endpoint for uptime and readiness."""
     return {"status": "ok", "service": "TradeSphere API"}
