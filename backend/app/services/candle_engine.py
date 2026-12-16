@@ -7,18 +7,13 @@ candles for all supported resolutions.
 import asyncio
 import logging
 from datetime import datetime
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 from app.core.config import settings
+from app.core.database import SessionLocal
 from app.services import ws_hub
 from app.services.candle_service import CandleService
 from app.services.ws_hub import register_client, unregister_client
 
 logger = logging.getLogger(__name__)
-
-# Database session factory
-engine = create_engine(settings.DATABASE_URL, pool_pre_ping=True)
-SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
 async def candle_engine() -> None:

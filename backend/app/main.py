@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.routers import auth, stocks, trades, portfolio, transactions, balance, orders, websocket
+from app.routers import auth, stocks, trades, portfolio, transactions, balance, orders, websocket, events
 from app.utils.init_db import init_database
 from app.services.market_maker import market_maker
 from app.services.candle_engine import candle_engine
@@ -75,6 +75,7 @@ app.include_router(portfolio.router)
 app.include_router(transactions.router)
 app.include_router(balance.router)
 app.include_router(websocket.router)
+app.include_router(events.router)
 
 
 @app.get("/")

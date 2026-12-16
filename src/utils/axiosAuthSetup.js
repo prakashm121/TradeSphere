@@ -4,7 +4,7 @@ import { auth } from './auth'
 const LOGOUT_EVENT = 'auth:logout'
 
 // API configuration
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:5000'
+export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
 export const WS_BASE_URL = API_BASE_URL.replace(/^http/, 'ws')
 
 // Ensure we only register interceptors once (important with HMR/dev reloads)
@@ -21,7 +21,11 @@ if (!axios.__tradesphereAuthInterceptorsInstalled) {
         config.headers = config.headers ?? {}
         // Don't overwrite if caller already set Authorization
         if (!config.headers.Authorization && !config.headers.authorization) {
-          config.headers.Authorization = `Bearer ${token}`
+          if (typeof config.headers.set === 'function') {
+            config.headers.set('Authorization', `Bearer ${token}`)
+          } else {
+            config.headers.Authorization = `Bearer ${token}`
+          }
         }
       }
       return config
@@ -42,5 +46,3 @@ if (!axios.__tradesphereAuthInterceptorsInstalled) {
     },
   )
 }
-
-

@@ -10,6 +10,7 @@ class ExecutedTrade(Base):
 
     id = Column(BigInteger, primary_key=True, index=True)
     stock_id = Column(Integer, ForeignKey("stocks.stock_id"), nullable=False, index=True)
+    execution_sequence = Column(BigInteger, nullable=False)
 
     buy_order_id = Column(BigInteger, ForeignKey("orders.id"), nullable=True)
     sell_order_id = Column(BigInteger, ForeignKey("orders.id"), nullable=True)
@@ -29,3 +30,4 @@ class ExecutedTrade(Base):
 
 
 Index("ix_executed_trades_stock_ts", ExecutedTrade.stock_id, ExecutedTrade.timestamp)
+Index("ix_executed_trades_stock_seq", ExecutedTrade.stock_id, ExecutedTrade.execution_sequence, unique=True)

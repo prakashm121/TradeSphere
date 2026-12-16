@@ -1,4 +1,5 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
 from typing import Optional
 
 
@@ -14,24 +15,35 @@ class Settings(BaseSettings):
     # CORS
     CORS_ORIGINS: str = "*"
 
-    # Background services (v1: legacy random market maker disabled by default)
+    # Background services
     ENABLE_LEGACY_MARKET_MAKER: bool = False
     
-    # Public URL used in verification emails (set to deployed backend in production)
-    VERIFICATION_BASE_URL: str = "http://127.0.0.1:5000"
+    # Supabase & Google Auth
+    SUPABASE_URL: str = "https://hexxnpoawtwikpwcbivt.supabase.co"
+    SUPABASE_KEY: str = "sb_publishable_ml72dVoZnvdtqoSBy71J2g_gPnfJBmM"
 
-    # Email settings (optional in local/mock mode)
-    MAIL_SERVER: str = ""
-    MAIL_PORT: int = 587
-    MAIL_USERNAME: str = ""
-    MAIL_PASSWORD: str = ""
-    MAIL_FROM: str = ""
-    MAIL_FROM_NAME: str = "TradeSphere"
-    MOCK_EMAIL: bool = False
+    model_config = SettingsConfigDict(
+        env_file=(".env", "backend/.env"),
+        case_sensitive=True,
+        extra="ignore"
+    )
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def validate_secret_key(cls, v: str) -> str:
+        insecure_keys = {
+            "change-this-secret-key-in-production",
+            "your-secret-key-here",
+            "secret",
+            "password",
+            "12345678",
+        }
+        stripped = v.strip()
+        if stripped.lower() in insecure_keys or len(stripped) < 32:
+            raise ValueError(
+                "Insecure SECRET_KEY detected! A cryptographically secure key of at least 32 characters must be configured in environment."
+            )
+        return stripped
 
     @property
     def cors_origins_list(self) -> list[str]:

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { formatPrice } from '../utils/format'
 
 function formatTimeLabel(openTime, resolution) {
   const date = new Date(openTime)
@@ -16,53 +17,33 @@ function toNumber(value, fallback = 0) {
   return Number.isFinite(num) ? num : fallback
 }
 
-function CandleChart({ candles = [], width = 820, height = 420, maxBars = 40, resolution = '5m' }) {
+export function CandleChart({
+  candles = [],
+  width = 720,
+  height = 280,
+  maxBars = 40,
+  resolution = '5m',
+}) {
   const chartCandles = useMemo(
-    () => candles
-      .map((c) => ({
-        ...c,
-        open: toNumber(c.open),
-        high: toNumber(c.high),
-        low: toNumber(c.low),
-        close: toNumber(c.close),
-        volume: Number.isFinite(Number(c.volume)) ? Number(c.volume) : 0,
-      }))
-      .sort((a, b) => new Date(a.open_time) - new Date(b.open_time))
-      .slice(-maxBars),
-    [candles, maxBars],
+    () =>
+      candles
+        .map((c) => ({
+          ...c,
+          open: toNumber(c.open),
+          high: toNumber(c.high),
+          low: toNumber(c.low),
+          close: toNumber(c.close),
+          volume: Number.isFinite(Number(c.volume)) ? Number(c.volume) : 0,
+        }))
+        .sort((a, b) => new Date(a.open_time) - new Date(b.open_time))
+        .slice(-maxBars),
+    [candles, maxBars]
   )
-
-  const closes = useMemo(() => chartCandles.map((c) => c.close), [chartCandles])
-
-  const movingAverage = useMemo(() => {
-    const period = Math.min(20, chartCandles.length)
-    return chartCandles.map((_, index) => {
-      if (index < period - 1) return null
-      const slice = closes.slice(index - period + 1, index + 1)
-      const avg = slice.reduce((sum, value) => sum + value, 0) / period
-      return avg
-    })
-  }, [chartCandles, closes])
-
-  const bollingerBands = useMemo(() => {
-    const period = Math.min(20, chartCandles.length)
-    return chartCandles.map((_, index) => {
-      if (index < period - 1) return null
-      const slice = closes.slice(index - period + 1, index + 1)
-      const avg = slice.reduce((sum, value) => sum + value, 0) / period
-      const variance = slice.reduce((sum, value) => sum + Math.pow(value - avg, 2), 0) / period
-      const deviation = Math.sqrt(variance)
-      return {
-        upper: avg + deviation * 2,
-        lower: avg - deviation * 2,
-      }
-    })
-  }, [chartCandles, closes])
 
   if (!chartCandles.length) {
     return (
-      <div className="text-gray-400 text-sm text-center py-8">
-        No candle data yet. Trade volume will populate candles automatically.
+      <div className="flex flex-col items-center justify-center h-48 text-muted text-xs py-6 gap-1">
+        <p>No candlestick bars available for this timeframe yet.</p>
       </div>
     )
   }
@@ -71,135 +52,168 @@ function CandleChart({ candles = [], width = 820, height = 420, maxBars = 40, re
   const maxValue = Math.max(...values)
   const minValue = Math.min(...values)
   const valueRange = maxValue - minValue || 1
-
   const volumeMax = Math.max(...chartCandles.map((c) => c.volume || 0), 1)
 
-  const padding = 50
-  const priceHeight = height - 110
-  const volumeHeight = 70
-  const innerWidth = width - padding * 2
-  const visibleCandles = Math.max(chartCandles.length, 8)
-  const candleGap = innerWidth / visibleCandles
-  const candleWidth = Math.min(24, Math.max(8, candleGap * 0.6))
-  const xOffset = chartCandles.length < visibleCandles ? ((visibleCandles - chartCandles.length) / 2) * candleGap : 0
+  const paddingLeft = 10
+  const paddingRight = 64
+  const paddingTop = 16
+  const paddingBottom = 26
+  const chartWidth = width - paddingLeft - paddingRight
+  const priceHeight = height - paddingTop - paddingBottom - 40
+  const volumeHeight = 32
 
-  const scalePrice = (value) => padding + ((maxValue - value) / valueRange) * priceHeight
-  const scaleVolume = (value) => priceHeight + padding + volumeHeight - (value / volumeMax) * volumeHeight
+  const visibleCandles = Math.max(chartCandles.length, 10)
+  const candleGap = chartWidth / visibleCandles
+  const candleWidth = Math.min(16, Math.max(4, candleGap * 0.6))
 
-  const lastPrice = chartCandles[chartCandles.length - 1].close
+  const scalePrice = (val) => paddingTop + ((maxValue - val) / valueRange) * priceHeight
+  const scaleVolume = (vol) =>
+    paddingTop + priceHeight + 8 + volumeHeight - (vol / volumeMax) * volumeHeight
+
+  const latestCandle = chartCandles[chartCandles.length - 1]
+  const lastPrice = latestCandle?.close || 0
   const lastPriceY = scalePrice(lastPrice)
 
   return (
-    <div className="overflow-x-auto rounded-3xl border border-gray-700 bg-slate-950/90 p-2">
-      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet" className="block mx-auto max-w-full">
-        {/* Price grid + axis */}
-        {[0, 1 / 3, 2 / 3, 1].map((ratio) => {
-          const y = padding + ratio * priceHeight
+    <div className="relative w-full overflow-hidden select-none">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums text-muted pb-2 mb-2 border-b border-border">
+        <span>
+          O <strong className="text-ink font-medium">{formatPrice(latestCandle.open)}</strong>
+        </span>
+        <span>
+          H <strong className="text-up font-medium">{formatPrice(latestCandle.high)}</strong>
+        </span>
+        <span>
+          L <strong className="text-down font-medium">{formatPrice(latestCandle.low)}</strong>
+        </span>
+        <span>
+          C <strong className="text-ink font-medium">{formatPrice(latestCandle.close)}</strong>
+        </span>
+        <span>
+          Vol{' '}
+          <strong className="text-ink font-medium">
+            {latestCandle.volume.toLocaleString('en-IN')}
+          </strong>
+        </span>
+      </div>
+
+      <svg
+        width="100%"
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
+        className="block"
+        role="img"
+        aria-label={`Candlestick chart (${resolution})`}
+      >
+        {[0, 0.33, 0.66, 1].map((ratio) => {
+          const y = paddingTop + ratio * priceHeight
           const value = maxValue - ratio * valueRange
           return (
             <g key={`grid-${ratio}`}>
-              <line x1={padding} x2={width - padding} y1={y} y2={y} stroke="#334155" strokeWidth="1" />
-              <text x={padding - 10} y={y + 4} textAnchor="end" fontSize="12" fill="#94a3b8">
-                ₹{value.toFixed(2)}
+              <line
+                x1={paddingLeft}
+                x2={width - paddingRight}
+                y1={y}
+                y2={y}
+                stroke="var(--ts-border)"
+                strokeWidth="1"
+              />
+              <text
+                x={width - paddingRight + 6}
+                y={y + 3.5}
+                textAnchor="start"
+                fontSize="10"
+                fontFamily="IBM Plex Mono, monospace"
+                fill="var(--ts-muted)"
+              >
+                {value.toFixed(2)}
               </text>
             </g>
           )
         })}
 
-        {/* Bollinger band area */}
-        {bollingerBands.map((band, index) => {
-          if (!band) return null
-          const x = padding + xOffset + index * candleGap + candleGap / 2
-          const upperY = scalePrice(band.upper)
-          const lowerY = scalePrice(band.lower)
+        {/* Volume Bars */}
+        {chartCandles.map((c, idx) => {
+          const isBull = c.close >= c.open
+          const x = paddingLeft + idx * candleGap + (candleGap - candleWidth) / 2
+          const y = scaleVolume(c.volume)
+          const barHeight = paddingTop + priceHeight + 8 + volumeHeight - y
           return (
-            <line
-              key={`bb-${index}`}
-              x1={x}
-              x2={x}
-              y1={upperY}
-              y2={lowerY}
-              stroke="#38bdf8"
-              strokeWidth="0.5"
-              opacity="0.35"
+            <rect
+              key={`vol-${idx}`}
+              x={x}
+              y={y}
+              width={candleWidth}
+              height={Math.max(1, barHeight)}
+              fill={isBull ? 'var(--ts-up)' : 'var(--ts-down)'}
+              opacity="0.25"
             />
           )
         })}
 
-        {/* Moving average line */}
-        <path
-          d={movingAverage
-            .map((value, index) => {
-              if (value == null) return ''
-              const x = padding + xOffset + index * candleGap + candleGap / 2
-              const y = scalePrice(value)
-              return `${index === 0 || movingAverage[index - 1] == null ? 'M' : 'L'} ${x} ${y}`
-            })
-            .join(' ')
-          }
-          fill="none"
-          stroke="#60a5fa"
-          strokeWidth="2"
-          opacity="0.85"
-        />
-
-        {/* Candles */}
-        {chartCandles.map((candle, index) => {
-          const x = padding + xOffset + index * candleGap + (candleGap - candleWidth) / 2
-          const openY = scalePrice(candle.open)
-          const closeY = scalePrice(candle.close)
-          const highY = scalePrice(candle.high)
-          const lowY = scalePrice(candle.low)
-          const isBull = candle.close >= candle.open
-          const color = isBull ? '#22c55e' : '#ef4444'
+        {/* Candlesticks */}
+        {chartCandles.map((c, idx) => {
+          const isBull = c.close >= c.open
+          const x = paddingLeft + idx * candleGap + (candleGap - candleWidth) / 2
+          const centerX = x + candleWidth / 2
+          const highY = scalePrice(c.high)
+          const lowY = scalePrice(c.low)
+          const openY = scalePrice(c.open)
+          const closeY = scalePrice(c.close)
           const bodyY = Math.min(openY, closeY)
-          const bodyHeight = Math.max(2, Math.abs(closeY - openY))
+          const bodyHeight = Math.max(1.5, Math.abs(closeY - openY))
 
           return (
-            <g key={candle.open_time}>
-              <line x1={x + candleWidth / 2} x2={x + candleWidth / 2} y1={highY} y2={lowY} stroke={color} strokeWidth="2" />
-              <rect x={x} y={bodyY} width={candleWidth} height={bodyHeight} fill={color} opacity="0.9" />
+            <g key={`candle-${idx}`}>
+              <line
+                x1={centerX}
+                x2={centerX}
+                y1={highY}
+                y2={lowY}
+                stroke={isBull ? 'var(--ts-up)' : 'var(--ts-down)'}
+                strokeWidth="1.5"
+              />
+              <rect
+                x={x}
+                y={bodyY}
+                width={candleWidth}
+                height={bodyHeight}
+                fill={isBull ? 'var(--ts-up)' : 'var(--ts-down)'}
+                rx="1"
+              />
             </g>
           )
         })}
 
-        {/* Last price marker */}
-        <line x1={padding} x2={width - padding} y1={lastPriceY} y2={lastPriceY} stroke="#22c55e" strokeWidth="1" strokeDasharray="4 4" />
-        <text x={width - padding + 8} y={lastPriceY + 4} fontSize="12" fill="#22c55e">₹{lastPrice.toFixed(2)}</text>
+        {/* Current Last Price Line */}
+        <line
+          x1={paddingLeft}
+          x2={width - paddingRight}
+          y1={lastPriceY}
+          y2={lastPriceY}
+          stroke="var(--ts-focus)"
+          strokeWidth="1"
+          strokeDasharray="3 3"
+        />
 
-        {/* Volume bars */}
-        {chartCandles.map((candle, index) => {
-          const x = padding + xOffset + index * candleGap + (candleGap - candleWidth) / 2
-          const volumeTop = scaleVolume(candle.volume || 0)
-          const volumeBottom = priceHeight + padding + volumeHeight
-          const barHeight = Math.max(2, volumeBottom - volumeTop)
-          const isBull = candle.close >= candle.open
-          const color = isBull ? '#22c55e' : '#ef4444'
+        {/* Bottom Time Labels */}
+        {chartCandles.map((c, idx) => {
+          const step = Math.max(1, Math.ceil(chartCandles.length / 5))
+          if (idx % step !== 0) return null
+          const x = paddingLeft + idx * candleGap + candleGap / 2
+          const y = height - 6
           return (
-            <rect
-              key={`vol-${candle.open_time}`}
+            <text
+              key={`time-${idx}`}
               x={x}
-              y={volumeTop}
-              width={candleWidth}
-              height={barHeight}
-              fill={color}
-              opacity="0.7"
-            />
-          )
-        })}
-
-        {/* Volume axis line */}
-        <line x1={padding} x2={width - padding} y1={priceHeight + padding + volumeHeight} y2={priceHeight + padding + volumeHeight} stroke="#475569" strokeWidth="1" />
-        <text x={padding - 10} y={priceHeight + padding + 14} textAnchor="end" fontSize="12" fill="#94a3b8">Vol</text>
-
-        {/* Time axis labels */}
-        {chartCandles.map((candle, index) => {
-          const labelInterval = Math.max(1, Math.floor(chartCandles.length / 7))
-          if (index % labelInterval !== 0) return null
-          const x = padding + xOffset + index * candleGap + candleWidth / 2
-          return (
-            <text key={`time-${candle.open_time}`} x={x} y={height - 6} textAnchor="middle" fontSize="10" fill="#94a3b8">
-              {formatTimeLabel(candle.open_time, resolution)}
+              y={y}
+              textAnchor="middle"
+              fontSize="10"
+              fontFamily="IBM Plex Mono, monospace"
+              fill="var(--ts-muted)"
+            >
+              {formatTimeLabel(c.open_time, resolution)}
             </text>
           )
         })}

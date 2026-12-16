@@ -22,6 +22,8 @@ class StockResponse(BaseModel):
     last_traded_price: Optional[float] = None
     bid_price: Optional[float] = None
     ask_price: Optional[float] = None
+    order_sequence: Optional[int] = None
+    execution_sequence: Optional[int] = None
     
     class Config:
         from_attributes = True
@@ -29,6 +31,8 @@ class StockResponse(BaseModel):
 
 class PortfolioItem(BaseModel):
     quantity: int
+    reserved_quantity: int = 0
+    available_quantity: int = 0
     name: str
     symbol: str
     price: float
@@ -57,13 +61,14 @@ class TransactionResponse(BaseModel):
     class Config:
         from_attributes = True
 
+
 class TradeHistoryResponse(BaseModel):
     id: int
     stock_id: int
+    execution_sequence: Optional[int] = None
     price: float
     quantity: int
     timestamp: datetime
 
     class Config:
         from_attributes = True
-

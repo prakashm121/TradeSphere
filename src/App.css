@@ -1,107 +1,143 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
 
-/* Global mobile fixes */
-html, body, #root {
-  overflow-x: hidden;
+/* ==========================================================================
+   TradeSphere Design System Tokens (Tailwind v4 @theme)
+   ========================================================================== */
+
+:root {
+  --ts-surface: #f8fafc;
+  --ts-panel: #ffffff;
+  --ts-raised: #f1f5f9;
+  --ts-border: #e2e8f0;
+  --ts-ink: #0f172a;
+  --ts-muted: #475569;
+  --ts-up: #065f46;
+  --ts-down: #be123c;
+  --ts-warning: #b45309;
+  --ts-primary: #4f46e5;
+  --ts-on-primary: #ffffff;
+  --ts-focus: #6366f1;
 }
 
-/* Custom scrollbar */
+.dark {
+  --ts-surface: #030712;
+  --ts-panel: #0b0f17;
+  --ts-raised: #111827;
+  --ts-border: #1f2937;
+  --ts-ink: #f9fafb;
+  --ts-muted: #9ca3af;
+  --ts-up: #10b981;
+  --ts-down: #f43f5e;
+  --ts-warning: #fbbf24;
+  --ts-primary: #4f46e5;
+  --ts-on-primary: #ffffff;
+  --ts-focus: #6366f1;
+}
+
+@theme {
+  --color-surface: var(--ts-surface);
+  --color-panel: var(--ts-panel);
+  --color-raised: var(--ts-raised);
+  --color-border: var(--ts-border);
+  --color-ink: var(--ts-ink);
+  --color-muted: var(--ts-muted);
+  --color-up: var(--ts-up);
+  --color-down: var(--ts-down);
+  --color-warning: var(--ts-warning);
+  --color-primary: var(--ts-primary);
+  --color-on-primary: var(--ts-on-primary);
+  --color-focus: var(--ts-focus);
+
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", "IBM Plex Sans", ui-monospace, SFMono-Regular, monospace;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  overflow-x: clip;
+  background-color: var(--ts-surface);
+  color: var(--ts-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Theme-aware thin scrollbars (prevents bright white native scrollbars on dark surfaces) */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #374151;
-  border-radius: 4px;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #6B7280;
-  border-radius: 4px;
+  background-color: var(--ts-border);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9CA3AF;
+  background-color: var(--ts-muted);
 }
 
-/* Smooth transitions */
-* {
-  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+/* Hide scrollbars cleanly where single-line strips are used */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-/* Focus states */
-input:focus,
-select:focus,
-button:focus {
-  outline: none;
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
-/* Custom animations */
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
+/* Price tick flash animations (180ms, motion only on tick change) */
+@keyframes tick-flash-up {
+  0% {
+    background-color: color-mix(in srgb, var(--ts-up) 24%, transparent);
   }
-  50% {
-    opacity: 0.5;
+  100% {
+    background-color: transparent;
   }
 }
 
-.animate-pulse {
-  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-/* Loading spinner */
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+@keyframes tick-flash-down {
+  0% {
+    background-color: color-mix(in srgb, var(--ts-down) 24%, transparent);
+  }
+  100% {
+    background-color: transparent;
   }
 }
 
-.animate-spin {
-  animation: spin 1s linear infinite;
+.animate-tick-up {
+  animation: tick-flash-up 180ms ease-out;
 }
 
-/* Gradient text */
-.gradient-text {
-  background: linear-gradient(135deg, #10B981, #3B82F6);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+.animate-tick-down {
+  animation: tick-flash-down 180ms ease-out;
 }
 
-/* Card hover effects */
-.card-hover {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
+@media (prefers-reduced-motion: reduce) {
+  .animate-tick-up,
+  .animate-tick-down {
+    animation: none !important;
+  }
 
-.card-hover:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.3);
-}
-
-/* Button animations */
-.btn-animate {
-  position: relative;
-  overflow: hidden;
-}
-
-.btn-animate::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.1),
-    transparent
-  );
-  transition: left 0.5s;
-}
-
-.btn-animate:hover::before {
-  left: 100%;
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }

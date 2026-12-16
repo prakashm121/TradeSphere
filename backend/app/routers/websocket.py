@@ -10,6 +10,7 @@ import asyncio
 import logging
 from datetime import datetime
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from app.core.database import SessionLocal
 from app.models.order import Order
@@ -28,7 +29,7 @@ async def market_ws(websocket: WebSocket) -> None:
     
     Connects on: ws://api/ws/market
     
-    On connect, sends initial book snapshot for all stocks.
+    On connect, sends initial fast snapshot for all stocks.
     Then streams events from broadcast hub:
       - price_update
       - trade_tick
@@ -41,8 +42,8 @@ async def market_ws(websocket: WebSocket) -> None:
     ws_hub.register_client(client_queue)
     
     try:
-        # Send initial full snapshot on connect
-        initial_snapshot = _get_full_market_snapshot()
+        # Send initial fast market snapshot on connect
+        initial_snapshot = await asyncio.to_thread(_get_full_market_snapshot)
         await websocket.send_json({
             "type": "market_snapshot",
             "data": initial_snapshot,
@@ -72,14 +73,18 @@ async def market_ws(websocket: WebSocket) -> None:
 
 def _get_full_market_snapshot() -> dict:
     """
-    Get a complete snapshot of all stocks and their order books.
-    Sent to new clients on connect.
+    Get a fast snapshot of all stocks.
+    Only queries the stocks table without expensive per-stock order book loops.
     """
     db = SessionLocal()
     try:
-        stocks = db.query(Stock).all()
+        stocks = (
+            db.query(Stock)
+            .filter(~Stock.symbol.in_(("TEST_TS", "STAGE2_TS", "AUDIT_STK")))
+            .order_by(Stock.stock_id.asc())
+            .all()
+        )
         snapshot = {}
-        
         for stock in stocks:
             snapshot[stock.symbol] = {
                 "stock_id": stock.stock_id,
@@ -88,39 +93,40 @@ def _get_full_market_snapshot() -> dict:
                 "last_price": stock.last_traded_price or stock.price,
                 "bid": stock.bid_price,
                 "ask": stock.ask_price,
-                "book": _get_order_book(db, stock.stock_id),
             }
-        
         return snapshot
-    
     finally:
         db.close()
 
 
 def _get_order_book(db: Session, stock_id: int, top_n: int = 5) -> dict:
-    """Get top N levels of the order book for a stock."""
+    """Get top N levels of the order book for a single stock."""
     bids = (
-        db.query(Order.price, Order.remaining_qty)
+        db.query(Order.price, func.sum(Order.remaining_quantity))
         .filter(
             Order.stock_id == stock_id,
             Order.side == "BUY",
-            Order.status.in_(("OPEN", "PARTIAL")),
-            Order.remaining_qty > 0,
+            Order.status.in_(("OPEN", "PARTIAL", "PARTIALLY_FILLED")),
+            Order.remaining_quantity > 0,
+            Order.price.isnot(None),
         )
-        .order_by(Order.price.desc(), Order.created_at.asc())
+        .group_by(Order.price)
+        .order_by(Order.price.desc())
         .limit(top_n)
         .all()
     )
     
     asks = (
-        db.query(Order.price, Order.remaining_qty)
+        db.query(Order.price, func.sum(Order.remaining_quantity))
         .filter(
             Order.stock_id == stock_id,
             Order.side == "SELL",
-            Order.status.in_(("OPEN", "PARTIAL")),
-            Order.remaining_qty > 0,
+            Order.status.in_(("OPEN", "PARTIAL", "PARTIALLY_FILLED")),
+            Order.remaining_quantity > 0,
+            Order.price.isnot(None),
         )
-        .order_by(Order.price.asc(), Order.created_at.asc())
+        .group_by(Order.price)
+        .order_by(Order.price.asc())
         .limit(top_n)
         .all()
     )
@@ -166,7 +172,7 @@ async def emit_trade_tick(stock_id: int, price: float, quantity: int, aggressor_
 
 
 async def emit_book_snapshot(stock_id: int) -> None:
-    """Broadcast an order book snapshot."""
+    """Broadcast an order book snapshot for the specific stock."""
     db = SessionLocal()
     try:
         book = _get_order_book(db, stock_id, top_n=10)
@@ -183,7 +189,7 @@ async def emit_book_snapshot(stock_id: int) -> None:
 
 
 async def emit_order_update(order: dict) -> None:
-    """Broadcast an order status update event from a detached-safe payload."""
+    """Broadcast an order status update event."""
     event = {
         "type": "order_update",
         "order_id": order["order_id"],

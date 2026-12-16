@@ -1,114 +1,181 @@
 import { useEffect } from 'react'
+import { motion, AnimatePresence } from 'motion/react'
 import { X } from 'lucide-react'
 import CandleChart from './CandleChart'
+import { formatMoney } from '../utils/format'
+import {
+  modalBackdropVariants,
+  modalPanelVariants,
+  springPillTransition,
+} from '../utils/animations'
 
-function TradingChartModal({
+export function TradingChartModal({
   isOpen,
   onClose,
   selectedStock,
-  candles,
+  candles = [],
   candleLoading,
   candleResolution,
   setCandleResolution,
 }) {
   useEffect(() => {
     if (!isOpen) return undefined
-
     const originalOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
     return () => {
       document.body.style.overflow = originalOverflow || ''
+      window.removeEventListener('keydown', onKeyDown)
     }
-  }, [isOpen])
-  if (!isOpen) return null
+  }, [isOpen, onClose])
+
+  const reversedCandles = [...candles].reverse()
+  const price = (selectedStock?.last_traded_price ?? selectedStock?.price) || 0
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/70 p-4">
-      <div className="mx-auto w-full max-w-6xl rounded-3xl bg-gray-900 border border-gray-700 overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-700">
-          <div>
-            <h2 className="text-2xl font-semibold text-white">{selectedStock?.symbol ?? 'Chart'}</h2>
-            <p className="text-sm text-gray-400">Full-screen candle panel with OHLC data</p>
-          </div>
-          <button
+    <AnimatePresence>
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto p-4 sm:p-6 flex items-center justify-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${selectedStock?.symbol} chart`}
+        >
+          <motion.div
+            variants={modalBackdropVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
             onClick={onClose}
-            className="rounded-full p-2 bg-gray-800 hover:bg-gray-700 text-white"
+            className="fixed inset-0 bg-black/70"
+          />
+          <motion.div
+            variants={modalPanelVariants}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="w-full max-w-5xl rounded-[10px] bg-panel border border-border overflow-hidden flex flex-col max-h-[92vh] relative z-10"
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-surface">
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-base font-semibold text-ink">{selectedStock?.symbol}</h2>
+                  <span className="font-mono text-sm font-medium text-ink tabular-nums">
+                    {formatMoney(price)}
+                  </span>
+                </div>
+                <p className="text-xs text-muted">{selectedStock?.name}</p>
+              </div>
 
-        <div className="px-6 py-5 space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="text-sm text-gray-300">Resolution</div>
-            <div className="flex flex-wrap gap-2">
-              {['1m', '5m', '1h', '1D', '1W'].map((resolution) => (
-                <button
-                  key={resolution}
-                  onClick={() => setCandleResolution(resolution)}
-                  className={`py-2 px-3 rounded-lg text-sm font-medium transition-colors ${candleResolution === resolution ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
+              <div className="flex items-center gap-3">
+                <div
+                  className="hidden sm:flex items-center gap-1 p-1 rounded-[6px] bg-raised border border-border relative"
+                  role="tablist"
+                  aria-label="Chart timeframe"
                 >
-                  {resolution.toUpperCase()}
+                  {['1m', '5m', '1h', '1D', '1W'].map((res) => {
+                    const isActive = candleResolution === res
+                    return (
+                      <button
+                        key={res}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => setCandleResolution(res)}
+                        className={`relative px-2.5 py-1 rounded-[6px] font-mono text-xs cursor-pointer z-10 ${
+                          isActive ? 'text-ink' : 'text-muted hover:text-ink'
+                        }`}
+                      >
+                        {isActive && (
+                          <motion.span
+                            layoutId="modalChartTfPill"
+                            transition={springPillTransition}
+                            className="absolute inset-0 rounded-[6px] bg-panel border border-border -z-10"
+                          />
+                        )}
+                        {res}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close chart modal"
+                  className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-[6px] bg-raised border border-border text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
                 </button>
-              ))}
+              </div>
             </div>
-          </div>
 
-          <div className="rounded-3xl bg-gray-800 border border-gray-700 p-4 max-h-[70vh] overflow-hidden">
-            {candleLoading ? (
-              <div className="flex h-72 items-center justify-center">
-                <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-white"></div>
+            <div className="p-5 overflow-y-auto space-y-5">
+              <div className="rounded-[6px] bg-surface border border-border p-4">
+                {candleLoading ? (
+                  <div className="flex h-72 items-center justify-center text-xs text-muted">
+                    Loading candles...
+                  </div>
+                ) : (
+                  <CandleChart candles={candles} resolution={candleResolution} height={340} />
+                )}
               </div>
-            ) : candles.length > 0 ? (
-              <div className="overflow-x-auto">
-                <CandleChart candles={candles} resolution={candleResolution} />
-              </div>
-            ) : (
-              <div className="h-72 flex items-center justify-center text-gray-400">No candles available yet.</div>
-            )}
-          </div>
 
-          <div className="overflow-x-auto rounded-3xl bg-gray-800 border border-gray-700 p-4">
-            <table className="min-w-full text-sm text-left text-white">
-              <thead>
-                <tr className="text-xs uppercase text-gray-400 border-b border-gray-700">
-                  <th className="py-2 px-2">Time</th>
-                  <th className="py-2 px-2">O</th>
-                  <th className="py-2 px-2">H</th>
-                  <th className="py-2 px-2">L</th>
-                  <th className="py-2 px-2">C</th>
-                  <th className="py-2 px-2">Vol</th>
-                </tr>
-              </thead>
-              <tbody>
-                {candles.map((candle) => {
-                  const open = Number(candle.open)
-                  const high = Number(candle.high)
-                  const low = Number(candle.low)
-                  const close = Number(candle.close)
-                  const volume = Number.isFinite(Number(candle.volume)) ? Number(candle.volume) : 0
-                  const isBull = close >= open
-                  return (
-                    <tr key={candle.open_time} className="border-b border-gray-700">
-                      <td className="py-2 px-2 text-gray-300">
-                        {isNaN(new Date(candle.open_time).getTime()) ? '—' : new Date(candle.open_time).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                      </td>
-                      <td className="py-2 px-2">₹{Number.isFinite(open) ? open.toFixed(2) : '—'}</td>
-                      <td className="py-2 px-2">₹{Number.isFinite(high) ? high.toFixed(2) : '—'}</td>
-                      <td className="py-2 px-2">₹{Number.isFinite(low) ? low.toFixed(2) : '—'}</td>
-                      <td className={`py-2 px-2 font-semibold ${isBull ? 'text-green-400' : 'text-red-400'}`}>₹{Number.isFinite(close) ? close.toFixed(2) : '—'}</td>
-                      <td className="py-2 px-2">{volume}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+              <div className="rounded-[6px] bg-surface border border-border p-4 space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-border">
+                  <h3 className="text-xs font-medium text-ink">OHLCV bars</h3>
+                  <span className="font-mono text-xs text-muted">{reversedCandles.length} bars</span>
+                </div>
+
+                <div className="max-h-56 overflow-y-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="text-muted border-b border-border">
+                        <th scope="col" className="py-2 px-2 font-medium">Time</th>
+                        <th scope="col" className="py-2 px-2 text-right font-medium">Open</th>
+                        <th scope="col" className="py-2 px-2 text-right font-medium">High</th>
+                        <th scope="col" className="py-2 px-2 text-right font-medium">Low</th>
+                        <th scope="col" className="py-2 px-2 text-right font-medium">Close</th>
+                        <th scope="col" className="py-2 px-2 text-right font-medium">Volume</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border font-mono tabular-nums">
+                      {reversedCandles.map((c, i) => {
+                        const isBull = c.close >= c.open
+                        return (
+                          <tr key={c.open_time || i}>
+                            <td className="py-2 px-2 text-muted">
+                              {Number.isNaN(new Date(c.open_time).getTime())
+                                ? '—'
+                                : new Date(c.open_time).toLocaleTimeString('en-IN', {
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    second: '2-digit',
+                                  })}
+                            </td>
+                            <td className="py-2 px-2 text-right text-ink">{formatMoney(c.open)}</td>
+                            <td className="py-2 px-2 text-right text-up">{formatMoney(c.high)}</td>
+                            <td className="py-2 px-2 text-right text-down">{formatMoney(c.low)}</td>
+                            <td className={`py-2 px-2 text-right font-medium ${isBull ? 'text-up' : 'text-down'}`}>
+                              {formatMoney(c.close)}
+                            </td>
+                            <td className="py-2 px-2 text-right text-muted">{c.volume || 0}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </motion.div>
         </div>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   )
 }
 
-export default TradingChartModal;
+export default TradingChartModal

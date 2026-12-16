@@ -1,242 +1,119 @@
-/**
- * Login Component
- * ---------------
- * Handles both user authentication and account creation
- * for the TradeSphere platform.
- *
- * Features:
- * - Toggle between Login and Register modes
- * - Controlled form inputs (email & password)
- * - API integration using Axios
- * - Loading & error state handling
- * - Clean, responsive UI using Tailwind CSS
- *
- * Tech Stack:
- * - React (useState)
- * - Axios (API requests)
- * - Tailwind CSS (styling)
- * - lucide-react (icons)
- *
- * Props:
- * @param {Function} onLogin - Callback executed after successful login/register
- *                            Receives authenticated user data from backend
- */
-import { useState, useEffect } from 'react'
-import { TrendingUp, User, Lock, UserPlus, Mail } from 'lucide-react'
-import axios from 'axios'
-import { auth } from '../utils/auth'
-import { API_BASE_URL } from '../utils/axiosAuthSetup'
+import { useState } from 'react'
+import { motion, AnimatePresence } from 'motion/react'
+import { ArrowLeft, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
+import { signInWithGoogle } from '../utils/supabase'
 
-function Login({ onLogin, mode }) {
-  const [isRegister, setIsRegister] = useState(mode === 'register')
-  const [formData, setFormData] = useState({
-    email: '',
-    password: ''
-  })
-  const [successMsg, setSuccessMsg] = useState('')
-  const [error, setError] = useState('')
+export function Login({ onBack }) {
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
-  // Keep internal state in sync with App-provided mode (login/register)
-  useEffect(() => {
-    if (mode === 'register') setIsRegister(true)
-    if (mode === 'login') setIsRegister(false)
-  }, [mode])
-
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setLoading(true)
-    setError('')
-    setSuccessMsg('')
-
+  const handleGoogleSignIn = async () => {
     try {
-      // Backend supports:
-      // - POST /auth/login -> { access_token, token_type }
-      // - POST /auth/register -> user object (no token) => we auto-login after register
-      const endpoint = isRegister ? '/auth/register' : '/auth/login'
-      const response = await axios.post(`${API_BASE_URL}${endpoint}`, formData)
-      // Backward compatible parsing:
-      // - New backend: { access_token, token_type, user }
-      // - Some variants: { token, user } or { accessToken, user }
-      // - Old backend: { user_id, username, balance }
-      const data = response.data
-      const token =
-        data?.access_token ??
-        data?.token ??
-        data?.accessToken ??
-        data?.jwt ??
-        null
-      if (token) auth.setToken(token)
-
-      // If this was register, show verification message instead of auto-login
-      if (isRegister) {
-        setSuccessMsg('Account created! Check your email to verify your account before logging in.')
-        setIsRegister(false)
-        setFormData({ email: formData.email, password: '' })
-        setLoading(false)
-        return
-      }
-
-      // If we have a token, fetch user identity + balance from backend
-      const storedToken = auth.getToken()
-      if (storedToken) {
-        const [meRes, balanceRes] = await Promise.all([
-          axios.get(`${API_BASE_URL}/auth/me`),
-          axios.get(`${API_BASE_URL}/balance`),
-        ])
-        const me = meRes.data
-        const balance = balanceRes.data?.balance
-        onLogin({
-          user_id: me.user_id,
-          email: me.email,
-          balance: typeof balance === 'number' ? balance : 0,
-        })
-        return
-      }
-
-      // Fallback: old backend shape already includes user fields
-      const userPayload = data?.user ?? data
-      onLogin(userPayload)
+      setLoading(true)
+      setError('')
+      await signInWithGoogle()
     } catch (err) {
-      const data = err?.response?.data
-      const timeoutMsg =
-        err?.code === 'ECONNABORTED' ||
-        err?.message?.toLowerCase().includes('timeout')
-          ? 'Server did not respond. Please make sure the backend is running and try again.'
-          : null
-      const msg =
-        timeoutMsg ??
-        data?.error ??
-        data?.detail ??
-        (Array.isArray(data?.detail) ? data.detail.map((d) => d?.msg).filter(Boolean).join(', ') : null) ??
-        err?.message ??
-        'An error occurred'
-      setError(msg)
-    } finally {
+      console.error('Google sign-in error:', err)
+      setError(err?.message || 'Failed to sign in with Google. Please try again.')
       setLoading(false)
     }
   }
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    })
-  }
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 to-gray-800 flex items-center justify-center px-4">
-      <div className="max-w-md w-full">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-green-600 rounded-full mb-4">
-            <TrendingUp className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-3xl font-bold text-white">TradeSphere</h1>
-          <p className="text-gray-400 mt-2">Trade virtual stocks and build your portfolio</p>
-        </div>
+    <div className="min-h-screen bg-surface text-ink flex flex-col justify-center items-center p-6">
+      <main className="w-full max-w-[420px] flex flex-col gap-4">
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink self-start min-h-[36px] rounded-[6px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>Back to home</span>
+          </button>
+        )}
 
-        {/* Form */}
-        <div className="bg-gray-800 rounded-xl shadow-2xl p-8">
-          <div className="text-center mb-6">
-            <h2 className="text-2xl font-bold text-white">
-              {isRegister ? 'Create Account' : 'Welcome Back'}
-            </h2>
-            <p className="text-gray-400 mt-1">
-              {isRegister ? 'Start with ₹50,000 virtual money' : 'Sign in to your account'}
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Email
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  required
-                  className="w-full pl-10 pr-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Enter your email"
-                />
-              </div>
+        <section
+          aria-label="Sign in"
+          className="rounded-[10px] bg-panel border border-border p-8 flex flex-col gap-6"
+        >
+          <div className="flex items-center gap-3">
+            <img
+              src="/Stock.png"
+              alt="TradeSphere logo"
+              className="w-9 h-9 rounded-[6px] object-contain shrink-0"
+            />
+            <div className="flex flex-col gap-0.5">
+              <h1 className="text-xl font-semibold text-ink tracking-tight">TradeSphere</h1>
+              <p className="text-sm text-muted">
+                Sign in to access your simulated exchange account.
+              </p>
             </div>
+          </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type="password"
-                  name="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  required
-                  className="w-full pl-10 pr-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="Enter your password"
-                />
-              </div>
-            </div>
-
+          <AnimatePresence>
             {error && (
-              <div className="bg-red-600 bg-opacity-20 border border-red-600 text-red-400 px-4 py-3 rounded-lg">
-                {error}
-              </div>
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                role="alert"
+                className="p-3 rounded-[6px] bg-raised border border-down/40 text-down text-xs flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{error}</span>
+              </motion.div>
             )}
+          </AnimatePresence>
 
-            {successMsg && (
-              <div className="bg-green-600 bg-opacity-20 border border-green-600 text-green-400 px-4 py-3 rounded-lg">
-                {successMsg}
-              </div>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.99 }}
+            onClick={handleGoogleSignIn}
+            disabled={loading}
+            className="w-full min-h-[44px] px-5 py-3 rounded-[6px] bg-ink text-surface text-sm font-medium inline-flex items-center justify-center gap-3 hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus transition-opacity duration-120 cursor-pointer"
+          >
+            {loading ? (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                />
+              </svg>
             )}
+            <span>{loading ? 'Redirecting to Google...' : 'Continue with Google'}</span>
+          </motion.button>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 text-white font-semibold py-3 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2"
-            >
-              {loading ? (
-                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
-              ) : (
-                <>
-                  {isRegister ? <UserPlus className="w-5 h-5" /> : <User className="w-5 h-5" />}
-                  <span>{isRegister ? 'Create Account' : 'Sign In'}</span>
-                </>
-              )}
-            </button>
-          </form>
+          <div className="pt-4 border-t border-border flex flex-col gap-2">
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <CheckCircle2 className="w-4 h-4 text-up shrink-0" aria-hidden="true" />
+              <span>₹50,000.00 starting practice cash</span>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <CheckCircle2 className="w-4 h-4 text-up shrink-0" aria-hidden="true" />
+              <span>Live L2 order books and 8-module academy</span>
+            </div>
+          </div>
 
-          <div className="mt-6 text-center">
-            <button
-              onClick={() => setIsRegister(!isRegister)}
-              className="text-blue-400 hover:text-blue-300 transition-colors"
-            >
-              {isRegister 
-                ? 'Already have an account? Sign in' 
-                : "Don't have an account? Create one"
-              }
-            </button>
-          </div>
-        </div>
-
-        {/* Features */}
-        <div className="mt-8 grid grid-cols-2 gap-4 text-center text-sm text-gray-400">
-          <div>
-            <div className="font-semibold text-green-400">₹50,000</div>
-            <div>Starting Balance</div>
-          </div>
-          <div>
-            <div className="font-semibold text-blue-400">₹5,000</div>
-            <div>Daily Recovery</div>
-          </div>
-        </div>
-      </div>
+          <p className="text-xs text-muted leading-relaxed">
+            Simulated paper trading only. No real funds or monetary liability.
+          </p>
+        </section>
+      </main>
     </div>
   )
 }
